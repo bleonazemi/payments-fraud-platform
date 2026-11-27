@@ -1,0 +1,19 @@
+# secrets
+.env
+*.pem
+*.key
+*.tfstate*
+
+# data
+data/*
+!data/.gitkeep
+*.parquet
+
+# tool junk
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.terraform/
+target/
+dbt_packages/
