@@ -1,4 +1,4 @@
-## ER diagram
+## ER Diagram
 
 ```mermaid
 erDiagram
