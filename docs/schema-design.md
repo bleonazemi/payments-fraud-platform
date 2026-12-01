@@ -4,7 +4,7 @@
 erDiagram
   CUSTOMERS ||--o{ ACCOUNTS : "owns (1:N)"
   ACCOUNTS ||--o{ TRANSACTIONS : "initiates (1:N)"
-  MERCHANTS ||--o{ TRANSACTIONS : "receives (1:N)
+  MERCHANTS ||--o{ TRANSACTIONS : "receives (1:N)"
   TRANSACTIONS ||--|{ LEDGER_ENTRIES : "produces (1:N)"
   ACCOUNTS ||--o{ LEDGER_ENTRIES : "affects (1:N)"
   CUSTOMERS {
