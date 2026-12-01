@@ -2,11 +2,11 @@
 
 ```mermaid
 erDiagram
-  CUSTOMERS ||--o{ ACCOUNTS : owns
-  ACCOUNTS ||--o{ TRANSACTIONS : initiates
-  MERCHANTS ||--o{ TRANSACTIONS : receives
-  TRANSACTIONS ||--|{ LEDGER_ENTRIES : produces
-  ACCOUNTS ||--o{ LEDGER_ENTRIES : affects
+  CUSTOMERS ||--o{ ACCOUNTS : "owns (1:N)"
+  ACCOUNTS ||--o{ TRANSACTIONS : "initiates (1:N)"
+  MERCHANTS ||--o{ TRANSACTIONS : "receives (1:N)
+  TRANSACTIONS ||--|{ LEDGER_ENTRIES : "produces (1:N)"
+  ACCOUNTS ||--o{ LEDGER_ENTRIES : "affects (1:N)"
   CUSTOMERS {
     bigint customer_id PK
     text full_name
