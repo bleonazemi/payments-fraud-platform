@@ -4,7 +4,7 @@
 erDiagram
   CUSTOMERS ||--o{ ACCOUNTS : "owns (1:N)"
   ACCOUNTS ||--o{ TRANSACTIONS : "initiates (1:N)"
-  MERCHANTS ||--o{ TRANSACTIONS : "receives (1:N)"
+  MERCHANTS |o--o{ TRANSACTIONS : "receives (1:N)"
   TRANSACTIONS ||--|{ LEDGER_ENTRIES : "produces (1:N)"
   ACCOUNTS ||--o{ LEDGER_ENTRIES : "affects (1:N)"
   CUSTOMERS {
@@ -20,7 +20,7 @@ erDiagram
   ACCOUNTS {
     bigint account_id PK
     bigint customer_id FK
-    text account_type
+    text account_type "checking, savings, credit, settlement"
     char currency
     text status
     timestamptz created_at
@@ -35,7 +35,7 @@ erDiagram
   TRANSACTIONS {
     uuid transaction_id PK
     bigint account_id FK
-    bigint merchant_id FK
+    bigint merchant_id FK "nullable"
     numeric amount
     char currency
     text txn_type
