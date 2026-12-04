@@ -11,3 +11,22 @@ CREATE TABLE core.customers (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE core.merchants (
+    merchant_id   BIGSERIAL PRIMARY KEY,
+    name          TEXT NOT NULL,
+    category_code TEXT NOT NULL,
+    country_code  CHAR(2) NOT NULL
+);
+
+CREATE TABLE core.accounts (
+    account_id    BIGSERIAL PRIMARY KEY,
+    customer_id   BIGINT NOT NULL REFERENCES core.customers(customer_id),
+    account_type  TEXT NOT NULL
+                  CHECK (account_type IN ('checking', 'savings', 'credit', 'settlement')),
+    currency      CHAR(3) NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'active'
+                  CHECK (status IN ('active', 'frozen', 'closed')),   
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
