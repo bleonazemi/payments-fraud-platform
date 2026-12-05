@@ -1,0 +1,120 @@
+import os
+import random
+from pathlib import Path
+
+import psycopg
+from dotenv import load_dotenv
+from faker import Faker
+
+COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
+COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
+MERCHANT_COUNTRY_WEIGHTS = [85, 3, 3, 3, 3, 2, 1]
+RISK_TIERS = ["low", "medium", "high"]
+RISK_WEIGHTS = [80, 15, 5]
+NORMAL_CATEGORIES = ["5411", "5812", "5541", "5999", "5311", "4121", "5912", "5732"]
+HIGH_RISK_CATEGORIES = ["7995", "6051"]
+
+def connect():
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+    return psycopg.connect(
+        host="localhost",
+        port=int(os.environ["POSTGRES_PORT"]),
+        dbname=os.environ["POSTGRES_DB"],
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+        autocommit=True,
+    )
+
+def seed(conn, rng, fake, n_customers):
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM core.customers")
+        if cur.fetchone()[0] > 0:
+            print("Data already exists, skipping seed.")
+            return
+        
+        cur.execute(
+            "INSERT INTO core.customers (full_name, email, country_code) "
+            "VALUES ('Platform Settlement', 'platform@example.com', 'US') "
+            "RETURNING customer_id"
+        )
+        platform_id = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO core.accounts (customer_id, account_type, currency) "
+            "VALUES (%s, 'settlement', 'USD')",
+            (platform_id,),
+        )
+
+        for i in range(n_customers):
+            cur.execute(
+                "INSERT INTO core.customers "
+                "(full_name, email, date_of_birth, country_code, risk_tier) "
+                "VALUES (%s, %s, %s, %s, %s) RETURNING customer_id",
+                (
+                    fake.name(),
+                    f"{i}.{fake.email()}",
+                    fake.date_of_birth(minimum_age=18, maximum_age=85),
+                    rng.choices(COUNTRIES, COUNTRY_WEIGHTS)[0],
+                    rng.choices(RISK_TIERS, RISK_WEIGHTS)[0],
+                ),
+            )
+            customer_id = cur.fetchone()[0]
+
+            cur.execute(
+                "INSERT INTO core.accounts (customer_id, account_type, currency) "
+                "VALUES (%s, 'checking', 'USD')",
+                (customer_id,),
+            )
+            if rng.random() < 0.30:
+                cur.execute(
+                    "INSERT INTO core.accounts (customer_id, account_type, currency) "
+                    "VALUES (%s, 'savings', 'USD')",
+                    (customer_id,),
+                )
+
+    print(f"Seeded {n_customers} customers plus the platform customer.")
+
+
+def seed_merchants(conn, rng, fake, n_merchants):
+    n_merchants = max(n_merchants, 20)
+    n_risky = max(2, n_merchants // 10)
+
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM core.merchants")
+        if cur.fetchone()[0] > 0:
+            print("Merchants already exists, skipping seed.")
+            return
+                
+        for i in range(n_merchants):
+            if len(COUNTRIES) <= i < len(COUNTRIES) + n_risky:
+                category = HIGH_RISK_CATEGORIES[i % len(HIGH_RISK_CATEGORIES)]
+            else:
+                category = rng.choice(NORMAL_CATEGORIES)
+
+            if i < len(COUNTRIES):
+                country = COUNTRIES[i]
+            else:
+                country = rng.choices(COUNTRIES, MERCHANT_COUNTRY_WEIGHTS)[0]
+
+                
+            cur.execute(
+                "INSERT INTO core.merchants (name, category_code, country_code) "
+                "VALUES (%s, %s, %s)",
+                (fake.company(), category, country),
+            )
+    
+    print(f"Seeded {n_merchants} merchants ({n_risky} high-risk).")
+
+
+def main():
+    rng = random.Random(42)
+    fake = Faker()
+    fake.seed_instance(42)
+
+    conn = connect()
+    seed(conn, rng, fake, n_customers=500)
+    seed_merchants(conn, rng, fake, n_merchants=50)
+    conn.close()
+
+
+if __name__ == "__main__":
+    main()
