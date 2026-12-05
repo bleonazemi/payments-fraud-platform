@@ -6,6 +6,9 @@ import psycopg
 from dotenv import load_dotenv
 from faker import Faker
 
+from decimal import Decimal
+import uuid
+
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
 MERCHANT_COUNTRY_WEIGHTS = [85, 3, 3, 3, 3, 2, 1]
@@ -104,6 +107,38 @@ def seed_merchants(conn, rng, fake, n_merchants):
     
     print(f"Seeded {n_merchants} merchants ({n_risky} high-risk).")
 
+def get_settlement_account(conn):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT account_id FROM core.accounts "
+            "WHERE account_type = 'settlement' ORDER BY account_id LIMIT 1"
+        )
+        return cur.fetchone()[0]
+
+def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type):
+    txn_id = uuid.uuid4()
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO core.transactions (transaction_id, account_id, merchant_id, amount, currency, txn_type, status) "
+            "VALUES (%s, %s, %s, %s, 'USD', %s, 'completed')",
+            (txn_id, account_id, merchant_id, amount, txn_type),
+        )
+
+        cur.execute(
+            "INSERT INTO core.ledger_entries (transaction_id, account_id, direction, amount) "
+            "VALUES (%s, %s, 'DEBIT', %s)",
+            (txn_id, account_id, amount),
+        )
+
+        cur.execute(
+            "INSERT INTO core.ledger_entries (transaction_id, account_id, direction, amount) "
+            "VALUES (%s, %s, 'CREDIT', %s)",
+            (txn_id, credit_account_id, amount),        
+            )
+    return txn_id
+
+    
+
 
 def main():
     rng = random.Random(42)
@@ -113,6 +148,7 @@ def main():
     conn = connect()
     seed(conn, rng, fake, n_customers=500)
     seed_merchants(conn, rng, fake, n_merchants=50)
+
     conn.close()
 
 
