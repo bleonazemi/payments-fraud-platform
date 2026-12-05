@@ -9,6 +9,9 @@ from faker import Faker
 from decimal import Decimal
 import uuid
 
+from dataclasses import dataclass
+
+
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
 MERCHANT_COUNTRY_WEIGHTS = [85, 3, 3, 3, 3, 2, 1]
@@ -16,6 +19,12 @@ RISK_TIERS = ["low", "medium", "high"]
 RISK_WEIGHTS = [80, 15, 5]
 NORMAL_CATEGORIES = ["5411", "5812", "5541", "5999", "5311", "4121", "5912", "5732"]
 HIGH_RISK_CATEGORIES = ["7995", "6051"]
+
+AMOUNT_MU = 3.4
+AMOUNT_SIGMA = 1.0
+MIN_AMOUNT = 0.50
+MAX_AMOUNT = 5000.00
+
 
 def connect():
     load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -27,6 +36,7 @@ def connect():
         password=os.environ["POSTGRES_PASSWORD"],
         autocommit=True,
     )
+
 
 def seed(conn, rng, fake, n_customers):
     with conn.transaction(), conn.cursor() as cur:
@@ -107,6 +117,7 @@ def seed_merchants(conn, rng, fake, n_merchants):
     
     print(f"Seeded {n_merchants} merchants ({n_risky} high-risk).")
 
+
 def get_settlement_account(conn):
     with conn.cursor() as cur:
         cur.execute(
@@ -114,6 +125,51 @@ def get_settlement_account(conn):
             "WHERE account_type = 'settlement' ORDER BY account_id LIMIT 1"
         )
         return cur.fetchone()[0]
+
+
+@dataclass(frozen=True)
+class Account:
+    account_id: int
+    customer_id: int
+    country: str
+
+
+@dataclass(frozen=True)
+class Merchant:
+    merchant_id: int
+    country: str
+    category: str
+
+
+def load_state(conn):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT a.account_id, a.customer_id, c.country_code "
+            "FROM core.accounts a "
+            "JOIN core.accounts c ON c.customer_id = a.customer_id "
+            "WHERE a.account_type <> 'settlement' AND a.status = 'active' "
+            "ORDER BY a.account_id"
+        )
+        accounts = [Account(r[0], r[1], r[2]) for r in cur.fetchall()]
+
+        cur.execute(
+            "SELECT merchant_id, country_code, category_code "
+            "FROM core.merchants ORDER BY merchant_id"
+        )
+        merchants = [Merchant(r[0], r[1], r[2]) for r in cur.fetchall()]
+
+    return accounts, merchants, get_settlement_account(conn)
+
+
+def money(value):
+    """Exact 2-decimal money. Never pass floats to a NUMERIC column."""
+    return Decimal(f"{value:.2f}")
+
+
+def normal_amount(rng):
+    raw = rng.lognormvariate(AMOUNT_MU, AMOUNT_SIGMA)
+    return money(min(max(raw, MIN_AMOUNT), MAX_AMOUNT))
+
 
 def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type):
     txn_id = uuid.uuid4()
@@ -138,8 +194,6 @@ def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_
     return txn_id
 
     
-
-
 def main():
     rng = random.Random(42)
     fake = Faker()
@@ -150,7 +204,6 @@ def main():
     seed_merchants(conn, rng, fake, n_merchants=50)
 
     conn.close()
-
 
 if __name__ == "__main__":
     main()
