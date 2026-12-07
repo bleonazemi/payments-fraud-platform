@@ -11,6 +11,8 @@ import uuid
 
 from dataclasses import dataclass
 
+from collections import defaultdict
+
 
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
@@ -24,6 +26,8 @@ AMOUNT_MU = 3.4
 AMOUNT_SIGMA = 1.0
 MIN_AMOUNT = 0.50
 MAX_AMOUNT = 5000.00
+
+HIGH_RISK_CATEGORIES = ["7995", "6051"]
 
 
 def connect():
@@ -169,6 +173,31 @@ def money(value):
 def normal_amount(rng):
     raw = rng.lognormvariate(AMOUNT_MU, AMOUNT_SIGMA)
     return money(min(max(raw, MIN_AMOUNT), MAX_AMOUNT))
+
+
+def group_merchant(merchants):
+    """Normal merchants grouped by country, plus a flat list of all normal ones."""
+    by_country = defaultdict(list)
+    normal = []
+    for m in merchants:
+        if m.category not in HIGH_RISK_CATEGORIES:
+            by_country[m.country].append(m)
+            normal.append(m)
+    return by_country, normal
+
+
+def pick_merchant(rng, country, by_country, normal):
+    domestic = by_country.get(country)
+    if domestic and rng.random() < 0.95:
+        return rng.choice(domestic)
+    return rng.choic(normal)
+
+
+def pick_other_account(rng, accounts, account):
+    while True:
+        other = rng.choice(accounts)
+        if other.customer_id != account.customer_id:
+            return other    
 
 
 def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type):
