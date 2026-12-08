@@ -29,6 +29,9 @@ MAX_AMOUNT = 5000.00
 
 HIGH_RISK_CATEGORIES = ["7995", "6051"]
 
+TXN_TYPES = ["PAYMENT", "TRANSFER", "CASH_OUT"]
+TXN_TYPE_WEIGHTS = [80, 15, 5]
+
 
 def connect():
     load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -145,6 +148,15 @@ class Merchant:
     category: str
 
 
+@dataclass(frozen=True)
+class Payment:
+    account: Account
+    amount: Decimal
+    txn_type: str
+    merchant: Optional[Merchant]
+    credit_account_id: int
+
+
 def load_state(conn):
     with conn.cursor() as cur:
         cur.execute(
@@ -198,6 +210,24 @@ def pick_other_account(rng, accounts, account):
         other = rng.choice(accounts)
         if other.customer_id != account.customer_id:
             return other    
+
+
+def normal_payment(rng, accounts, by_country, normal, settlement_id)
+    account = rng.choice(accounts)
+    txn_type = rng.choice(TXN_TYPES, TXN_TYPE_WEIGHTS)[0]
+    amount = normal_amount(rng)
+
+    if txn_type == "PAYMENT":
+        merchant = pick_merchant(rng, account.country, by_country, normal)
+        credit_account_id = settlement_id
+    elif txn_type == "TRANSFER":
+        merchant = None
+        credit_account_id = pick_other_account(rng, accounts, account).account_id
+    elif txn_type == "CASHOUT":
+        merchant = None
+        credit_account_id = settlement_id
+
+    return Payment(account, amount, txn_type, merchant, credit_account_id)
 
 
 def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type):
