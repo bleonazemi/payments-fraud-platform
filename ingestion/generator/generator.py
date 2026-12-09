@@ -227,7 +227,7 @@ def normal_payment(rng, accounts, by_country, normal, settlement_id):
     elif txn_type == "TRANSFER":
         merchant = None
         credit_account_id = pick_other_account(rng, accounts, account).account_id
-    elif txn_type == "CASHOUT":
+    else:
         merchant = None
         credit_account_id = settlement_id
 
