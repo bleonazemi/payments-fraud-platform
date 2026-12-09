@@ -17,6 +17,8 @@ import time
 
 import argparse
 
+from typing import Optional
+
 
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
@@ -254,6 +256,7 @@ def run(conn, rng, accounts, by_country, normal, settlement_id, rate, max_events
             merchant_id=p.merchant.merchant_id if p.merchant else None,
             amount=p.amount,
             txn_type=p.txn_type,
+            pattern=p.pattern,
             )
         count += 1
 
