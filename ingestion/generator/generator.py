@@ -13,6 +13,10 @@ from dataclasses import dataclass
 
 from collections import defaultdict
 
+import time
+
+import argparse
+
 
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
@@ -162,7 +166,7 @@ def load_state(conn):
         cur.execute(
             "SELECT a.account_id, a.customer_id, c.country_code "
             "FROM core.accounts a "
-            "JOIN core.accounts c ON c.customer_id = a.customer_id "
+            "JOIN core.customers c ON c.customer_id = a.customer_id "
             "WHERE a.account_type <> 'settlement' AND a.status = 'active' "
             "ORDER BY a.account_id"
         )
@@ -187,7 +191,7 @@ def normal_amount(rng):
     return money(min(max(raw, MIN_AMOUNT), MAX_AMOUNT))
 
 
-def group_merchant(merchants):
+def group_merchants(merchants):
     """Normal merchants grouped by country, plus a flat list of all normal ones."""
     by_country = defaultdict(list)
     normal = []
@@ -202,7 +206,7 @@ def pick_merchant(rng, country, by_country, normal):
     domestic = by_country.get(country)
     if domestic and rng.random() < 0.95:
         return rng.choice(domestic)
-    return rng.choic(normal)
+    return rng.choice(normal)
 
 
 def pick_other_account(rng, accounts, account):
@@ -212,9 +216,9 @@ def pick_other_account(rng, accounts, account):
             return other    
 
 
-def normal_payment(rng, accounts, by_country, normal, settlement_id)
+def normal_payment(rng, accounts, by_country, normal, settlement_id):
     account = rng.choice(accounts)
-    txn_type = rng.choice(TXN_TYPES, TXN_TYPE_WEIGHTS)[0]
+    txn_type = rng.choices(TXN_TYPES, TXN_TYPE_WEIGHTS)[0]
     amount = normal_amount(rng)
 
     if txn_type == "PAYMENT":
@@ -228,6 +232,40 @@ def normal_payment(rng, accounts, by_country, normal, settlement_id)
         credit_account_id = settlement_id
 
     return Payment(account, amount, txn_type, merchant, credit_account_id)
+
+
+def run(conn, rng, accounts, by_country, normal, settlement_id, rate, max_events):
+    interval = 1.0 / rate
+    next_slot = time.monotonic()
+    count = 0
+
+    while max_events == 0 or count < max_events:
+        wait = next_slot - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        next_slot = max(next_slot + interval, time.monotonic())
+
+        p = normal_payment(rng, accounts, by_country, normal, settlement_id)
+        write_payment(
+            conn,
+            account_id = p.account.account_id,
+            credit_account_id=p.credit_account_id,
+            merchant_id=p.merchant.merchant_id if p.merchant else None,
+            amount=p.amount,
+            txn_type=p.txn_type,
+            )
+        count += 1
+
+    return count
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="Core banking transaction generator")
+    p.add_argument("--rate", type=float, default=5.0, help="payments per second")
+    p.add_argument("--max-events", type=int, default=0, help="maximum number of events to generate (0 for unlimited)")
+    p.add_argument("--seed", type=int, default=42, help="random seed for reproducibility")
+    
+    return p.parse_args()
 
 
 def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type):
@@ -254,13 +292,21 @@ def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_
 
     
 def main():
-    rng = random.Random(42)
+    args = parse_args()
+    rng = random.Random(args.seed)
     fake = Faker()
-    fake.seed_instance(42)
+    fake.seed_instance(args.seed)
 
     conn = connect()
     seed(conn, rng, fake, n_customers=500)
     seed_merchants(conn, rng, fake, n_merchants=50)
+
+    accounts, merchants, settlement_id = load_state(conn)
+    by_country, normal = group_merchants(merchants)
+
+    count = run(conn, rng, accounts, by_country, normal,
+                settlement_id, args.rate, args.max_events)
+    print(f"Wrote {count} payments")
 
     conn.close()
 
