@@ -159,6 +159,7 @@ class Payment:
     txn_type: str
     merchant: Optional[Merchant]
     credit_account_id: int
+    pattern: Optional[str] = None
 
 
 def load_state(conn):
@@ -268,7 +269,7 @@ def parse_args():
     return p.parse_args()
 
 
-def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type):
+def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_type, pattern=None):
     txn_id = uuid.uuid4()
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
@@ -288,6 +289,13 @@ def write_payment(conn, account_id, credit_account_id, merchant_id, amount, txn_
             "VALUES (%s, %s, 'CREDIT', %s)",
             (txn_id, credit_account_id, amount),        
             )
+
+        if pattern:
+            cur.execute(
+                "INSERT INTO sim.fraud_labels (transaction_id, pattern) VALUES (%s, %s)",
+                (txn_id, pattern),
+            )
+
     return txn_id
 
     
