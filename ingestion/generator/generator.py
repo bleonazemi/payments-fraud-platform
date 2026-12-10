@@ -265,6 +265,20 @@ def plan_amount_outlier(rng, accounts, by_country, normal, settlement_id):
     return [(0.0, payment)]
 
 
+def plan_velocity_burst(rng, accounts, by_country, normal, settlement_id):
+    account = rng.choice(accounts)
+    plan = []
+    t = 0.0
+    for _ in range(rng.randint(6, 10)):
+        merchant = pick_merchant(rng, account.country, by_country, normal)
+        amount = money(rng.uniform(5, 40))
+        payment = Payment(account, amount, "PAYMENT", merchant,
+                          settlement_id, "velocity_burst")
+        plan.append((t, payment))
+        t += rng.uniform(4, 11)
+    return plan
+
+
 def run(conn, rng, accounts, by_country, normal, settlement_id, rate, max_events):
     interval = 1.0 / rate
     next_slot = time.monotonic()
