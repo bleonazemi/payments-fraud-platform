@@ -237,6 +237,15 @@ def normal_payment(rng, accounts, by_country, normal, settlement_id):
     return Payment(account, amount, txn_type, merchant, credit_account_id)
 
 
+def plan_high_risk(rng, accounts, risky_merchants, settlement_id):
+    account = rng.choice(accounts)
+    merchant = rng.choice(risky_merchants)
+    amount = money(rng.uniform(20,400))
+    payment = Payment(account, amount, "PAYMENT", merchant, settlement_id, "high_risk_category")
+
+    return[(0.0, payment)]
+
+
 def run(conn, rng, accounts, by_country, normal, settlement_id, rate, max_events):
     interval = 1.0 / rate
     next_slot = time.monotonic()
@@ -314,6 +323,9 @@ def main():
 
     accounts, merchants, settlement_id = load_state(conn)
     by_country, normal = group_merchants(merchants)
+    risky = [m for m in merchants if m.category in HIGH_RISK_CATEGORIES]
+
+
 
     count = run(conn, rng, accounts, by_country, normal,
                 settlement_id, args.rate, args.max_events)
