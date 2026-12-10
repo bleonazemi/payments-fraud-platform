@@ -19,6 +19,8 @@ import argparse
 
 from typing import Optional
 
+import math
+
 
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
@@ -37,6 +39,9 @@ HIGH_RISK_CATEGORIES = ["7995", "6051"]
 
 TXN_TYPES = ["PAYMENT", "TRANSFER", "CASH_OUT"]
 TXN_TYPE_WEIGHTS = [80, 15, 5]
+
+AMOUNT_MU_SPREAD = 0.4
+MAX_OUTLIER_AMOUNT = 50000.00
 
 
 def connect():
@@ -145,6 +150,7 @@ class Account:
     account_id: int
     customer_id: int
     country: str
+    mu: float
 
 
 @dataclass(frozen=True)
@@ -164,7 +170,11 @@ class Payment:
     pattern: Optional[str] = None
 
 
-def load_state(conn):
+def account_mu(seed, account_id):
+    return random.Random(f"{seed}:{account_id}").gauss(AMOUNT_MU, AMOUNT_MU_SPREAD)
+
+
+def load_state(conn, seed):
     with conn.cursor() as cur:
         cur.execute(
             "SELECT a.account_id, a.customer_id, c.country_code "
@@ -173,7 +183,7 @@ def load_state(conn):
             "WHERE a.account_type <> 'settlement' AND a.status = 'active' "
             "ORDER BY a.account_id"
         )
-        accounts = [Account(r[0], r[1], r[2]) for r in cur.fetchall()]
+        accounts = [Account(r[0], r[1], r[2], account_mu(seed, r[0])) for r in cur.fetchall()]
 
         cur.execute(
             "SELECT merchant_id, country_code, category_code "
@@ -189,8 +199,8 @@ def money(value):
     return Decimal(f"{value:.2f}")
 
 
-def normal_amount(rng):
-    raw = rng.lognormvariate(AMOUNT_MU, AMOUNT_SIGMA)
+def normal_amount(rng, mu):
+    raw = rng.lognormvariate(mu, AMOUNT_SIGMA)
     return money(min(max(raw, MIN_AMOUNT), MAX_AMOUNT))
 
 
@@ -222,7 +232,7 @@ def pick_other_account(rng, accounts, account):
 def normal_payment(rng, accounts, by_country, normal, settlement_id):
     account = rng.choice(accounts)
     txn_type = rng.choices(TXN_TYPES, TXN_TYPE_WEIGHTS)[0]
-    amount = normal_amount(rng)
+    amount = normal_amount(rng, account.mu)
 
     if txn_type == "PAYMENT":
         merchant = pick_merchant(rng, account.country, by_country, normal)
@@ -244,6 +254,15 @@ def plan_high_risk(rng, accounts, risky_merchants, settlement_id):
     payment = Payment(account, amount, "PAYMENT", merchant, settlement_id, "high_risk_category")
 
     return[(0.0, payment)]
+
+
+def plan_amount_outlier(rng, accounts, by_country, normal, settlement_id):
+    account = rng.choice(accounts)
+    typical = math.exp(account.mu)          # median spend for this account
+    amount = money(min(typical * rng.uniform(10, 50), MAX_OUTLIER_AMOUNT))
+    merchant = pick_merchant(rng, account.country, by_country, normal)
+    payment = Payment(account, amount, "PAYMENT", merchant, settlement_id, "amount_outlier")
+    return [(0.0, payment)]
 
 
 def run(conn, rng, accounts, by_country, normal, settlement_id, rate, max_events):
@@ -321,10 +340,9 @@ def main():
     seed(conn, rng, fake, n_customers=500)
     seed_merchants(conn, rng, fake, n_merchants=50)
 
-    accounts, merchants, settlement_id = load_state(conn)
+    accounts, merchants, settlement_id = load_state(conn, args.seed)
     by_country, normal = group_merchants(merchants)
     risky = [m for m in merchants if m.category in HIGH_RISK_CATEGORIES]
-
 
 
     count = run(conn, rng, accounts, by_country, normal,
