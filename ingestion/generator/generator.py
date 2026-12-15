@@ -21,6 +21,7 @@ from typing import Optional
 
 import math
 
+import heapq
 
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
@@ -279,27 +280,65 @@ def plan_velocity_burst(rng, accounts, by_country, normal, settlement_id):
     return plan
 
 
-def run(conn, rng, accounts, by_country, normal, settlement_id, rate, max_events):
+def start_fraud(rng, accounts, by_country, normal, risky, settlement_id):
+    pattern = rng.choices(
+        ["velocity_burst", "amount_outlier", "high_risk_category"],
+        [30, 25, 10],
+    )[0]
+    if pattern == "velocity_burst":
+        return plan_velocity_burst(rng, accounts, by_country, normal, settlement_id)
+    elif pattern == "amount_outlier":
+        return plan_amount_outlier(rng, accounts, by_country, normal, settlement_id)
+    else:
+        return plan_high_risk(rng, accounts, normal, settlement_id)
+
+
+def run(conn, rng, accounts, by_country, normal, risky, settlement_id, rate, fraud_rate, max_events):
     interval = 1.0 / rate
     next_slot = time.monotonic()
+    queue = []
     count = 0
+    seq = 0
+    count = 0
+
+    def write(p):
+        write_payment(
+            conn,
+            account_id=p.account.account_id,
+            credit_account_id=p.credit_account_id,
+            merchant_id=p.merchant.merchant_id if p.merchant else None,
+            amount=p.amount,
+            txn_type=p.txn_type,
+            pattern=p.pattern,
+        )
 
     while max_events == 0 or count < max_events:
         wait = next_slot - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         next_slot = max(next_slot + interval, time.monotonic())
+        now = time.monotonic()
 
-        p = normal_payment(rng, accounts, by_country, normal, settlement_id)
-        write_payment(
-            conn,
-            account_id = p.account.account_id,
-            credit_account_id=p.credit_account_id,
-            merchant_id=p.merchant.merchant_id if p.merchant else None,
-            amount=p.amount,
-            txn_type=p.txn_type,
-            pattern=p.pattern,
-            )
+        if queue and queue[0][0] <= now:
+            p = heapq.heappop(queue)[2]
+        elif rng.random() < fraud_rate:
+            plan = start_fraud(rng, accounts, by_country, normal, risky, settlement_id)
+            p = plan[0][1]
+            for delay, later in plan[1:]:
+                heapq.heappush(queue, (now + delay, seq, later))
+                seq += 1        
+        else:
+            p = normal_payment(rng, accounts, by_country, normal, settlement_id)
+
+        write(p)
+        count += 1
+
+    while queue:
+        due, _, p = heapq.heappop(queue)
+        wait = due - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        write(p)
         count += 1
 
     return count
@@ -310,6 +349,7 @@ def parse_args():
     p.add_argument("--rate", type=float, default=5.0, help="payments per second")
     p.add_argument("--max-events", type=int, default=0, help="maximum number of events to generate (0 for unlimited)")
     p.add_argument("--seed", type=int, default=42, help="random seed for reproducibility")
+    p.add_argument("--fraud-rate", type=float, default=0.02, help="chance that a slot starts a fraud pattern")
     
     return p.parse_args()
 
@@ -356,11 +396,17 @@ def main():
 
     accounts, merchants, settlement_id = load_state(conn, args.seed)
     by_country, normal = group_merchants(merchants)
+
+    for _ in range(3):
+        plan = plan_velocity_burst(rng, accounts, by_country, normal, settlement_id)
+        print(len(plan), round(plan[-1][0], 1), {p.account.account_id for _, p in plan})
+
     risky = [m for m in merchants if m.category in HIGH_RISK_CATEGORIES]
 
 
-    count = run(conn, rng, accounts, by_country, normal,
-                settlement_id, args.rate, args.max_events)
+    count = run(conn, rng, accounts, by_country, normal, risky, settlement_id,
+                args.rate, args.fraud_rate, args.max_events)    
+    
     print(f"Wrote {count} payments")
 
     conn.close()
