@@ -280,15 +280,28 @@ def plan_velocity_burst(rng, accounts, by_country, normal, settlement_id):
     return plan
 
 
+def plan_geo_mismatch(rng, accounts, by_country, settlement_id ):
+    account = rng.choice(accounts)
+    foreign = [c for c in by_country if c != account.country]
+    c1, c2 = rng.sample(foreign, 2)
+    first = Payment(account, money(rng.uniform(20, 200)), "PAYMENT", 
+                    rng.choice(by_country[c1]), settlement_id, "geo_mismatch")
+    second = Payment(account, money(rng.uniform(20, 200)), "PAYMENT", 
+                     rng.choice(by_country[c2]), settlement_id, "geo_mismatch")
+    return [(0.0, first), (rng.uniform(20, 60), second)]
+
+
 def start_fraud(rng, accounts, by_country, normal, risky, settlement_id):
     pattern = rng.choices(
-        ["velocity_burst", "amount_outlier", "high_risk_category"],
-        [30, 25, 10],
+        ["velocity_burst", "amount_outlier", "geo_mismatch", "high_risk_category"],
+        [30, 25, 20, 10],
     )[0]
     if pattern == "velocity_burst":
         return plan_velocity_burst(rng, accounts, by_country, normal, settlement_id)
     elif pattern == "amount_outlier":
         return plan_amount_outlier(rng, accounts, by_country, normal, settlement_id)
+    elif pattern == "geo_mismatch":
+        return plan_geo_mismatch(rng, accounts, by_country, settlement_id)
     else:
         return plan_high_risk(rng, accounts, normal, settlement_id)
 
@@ -397,10 +410,7 @@ def main():
     accounts, merchants, settlement_id = load_state(conn, args.seed)
     by_country, normal = group_merchants(merchants)
 
-    for _ in range(3):
-        plan = plan_velocity_burst(rng, accounts, by_country, normal, settlement_id)
-        print(len(plan), round(plan[-1][0], 1), {p.account.account_id for _, p in plan})
-
+    
     risky = [m for m in merchants if m.category in HIGH_RISK_CATEGORIES]
 
 
