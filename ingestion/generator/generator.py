@@ -23,6 +23,9 @@ import math
 
 import heapq
 
+import sys
+
+
 COUNTRIES = ["US", "GB", "CA", "DE", "MX", "FR", "AU"]
 COUNTRY_WEIGHTS = [70, 8, 6, 5, 4, 4, 3]
 MERCHANT_COUNTRY_WEIGHTS = [85, 3, 3, 3, 3, 2, 1]
@@ -43,6 +46,13 @@ TXN_TYPE_WEIGHTS = [80, 15, 5]
 
 AMOUNT_MU_SPREAD = 0.4
 MAX_OUTLIER_AMOUNT = 50000.00
+
+RECONCILE_SQL = """
+SELECT transaction_id
+FROM core.ledger_entries
+GROUP BY transaction_id
+HAVING SUM(CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END) <> 0
+"""
 
 
 def connect():
@@ -313,6 +323,12 @@ def plan_card_testing(rng, accounts, by_country, normal, settlement_id):
     return plan
 
 
+def reconcile(conn):
+    """Number of transactions whose debits do not equal credits."""
+    with conn.cursor() as cur:
+        cur.execute(RECONCILE_SQL)
+        return len(cur.fetchall())
+
 
 def start_fraud(rng, accounts, by_country, normal, risky, settlement_id):
     pattern = rng.choices(
@@ -440,7 +456,14 @@ def main():
     risky = [m for m in merchants if m.category in HIGH_RISK_CATEGORIES]
 
     count = run(conn, rng, accounts, by_country, normal, risky, settlement_id,
-                args.rate, args.fraud_rate, args.max_events)    
+                args.rate, args.fraud_rate, args.max_events)   
+
+    bad = reconcile(conn)
+    if bad:
+        print("Reconciliation failed:", bad, "imbalanced transactions", file=sys.stderr)
+        sys.exit(1)
+    print("Reconciliation passed (0 imbalanced transactions).")
+     
     
     print(f"Wrote {count} payments")
 
