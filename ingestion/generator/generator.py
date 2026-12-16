@@ -291,10 +291,33 @@ def plan_geo_mismatch(rng, accounts, by_country, settlement_id ):
     return [(0.0, first), (rng.uniform(20, 60), second)]
 
 
+def plan_card_testing(rng, accounts, by_country, normal, settlement_id):
+    account = rng.choice(accounts)
+    merchant = pick_merchant(rng, account.country, by_country, normal)
+    plan = []
+    t = 0.0
+    for _ in range(rng.randint(3, 5)):
+        amount = money(rng.uniform(0.50, 2.00))
+        probe = Payment(account, amount, "PAYMENT", merchant,
+                        settlement_id, "card_testing")
+        plan.append((t, probe))
+        t += rng.uniform(5, 20)
+
+    t += rng.uniform(10, 30)
+
+    amount = money(rng.uniform(200, 1500))
+    big = Payment(account, amount, "PAYMENT", merchant,
+                        settlement_id, "card_testing")
+    plan.append((t, big))
+
+    return plan
+
+
+
 def start_fraud(rng, accounts, by_country, normal, risky, settlement_id):
     pattern = rng.choices(
-        ["velocity_burst", "amount_outlier", "geo_mismatch", "high_risk_category"],
-        [30, 25, 20, 10],
+        ["velocity_burst", "amount_outlier", "geo_mismatch", "card_testing", "high_risk_category"],
+        [30, 25, 20, 15, 10],
     )[0]
     if pattern == "velocity_burst":
         return plan_velocity_burst(rng, accounts, by_country, normal, settlement_id)
@@ -302,6 +325,8 @@ def start_fraud(rng, accounts, by_country, normal, risky, settlement_id):
         return plan_amount_outlier(rng, accounts, by_country, normal, settlement_id)
     elif pattern == "geo_mismatch":
         return plan_geo_mismatch(rng, accounts, by_country, settlement_id)
+    elif pattern == "card_testing":
+        return plan_card_testing(rng, accounts, by_country, normal, settlement_id)
     else:
         return plan_high_risk(rng, accounts, normal, settlement_id)
 
@@ -410,9 +435,9 @@ def main():
     accounts, merchants, settlement_id = load_state(conn, args.seed)
     by_country, normal = group_merchants(merchants)
 
+
     
     risky = [m for m in merchants if m.category in HIGH_RISK_CATEGORIES]
-
 
     count = run(conn, rng, accounts, by_country, normal, risky, settlement_id,
                 args.rate, args.fraud_rate, args.max_events)    
