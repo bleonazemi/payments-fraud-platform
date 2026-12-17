@@ -457,17 +457,13 @@ def main():
 
     count = run(conn, rng, accounts, by_country, normal, risky, settlement_id,
                 args.rate, args.fraud_rate, args.max_events)   
-
-    bad = reconcile(conn)
-    if bad:
-        print("Reconciliation failed:", bad, "imbalanced transactions", file=sys.stderr)
-        sys.exit(1)
-    print("Reconciliation passed (0 imbalanced transactions).")
-     
-    
     print(f"Wrote {count} payments")
 
+    bad = reconcile(conn)
+    print(f"Reconciliation: {bad} unbalanced transactions")
     conn.close()
+    if bad:
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
