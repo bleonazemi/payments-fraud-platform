@@ -2,7 +2,7 @@
 
 An end-to-end data engineering project that simulates a payments company: transactions are generated in a core banking database, streamed out with change data capture, processed in real time, modeled into a warehouse, and checked for fraud signals and ledger integrity.
 
-> **Status:** Phase 1 complete (source database). Phase 2 complete. Building Phase 3.
+> **Status:** Phase 1 complete (source database). Phase 2 complete (transaction generator). Building Phase 3 (change data capture).
 
 ## Target architecture
 
