@@ -1,0 +1,2 @@
+-r ingestion/generator/requirements.txt
+pytest

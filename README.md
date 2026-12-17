@@ -2,7 +2,7 @@
 
 An end-to-end data engineering project that simulates a payments company: transactions are generated in a core banking database, streamed out with change data capture, processed in real time, modeled into a warehouse, and checked for fraud signals and ledger integrity.
 
-> **Status:** Phase 1 complete (source database). Building Phase 2 (transaction generator).
+> **Status:** Phase 1 complete (source database). Phase 2 complete. Building Phase 3.
 
 ## Target architecture
 
@@ -34,7 +34,7 @@ Inside `psql`, run `\dt core.*` to see the five tables.
 ## Roadmap
 
 - [x] Phase 1: Repo, Docker, source schema, constraints
-- [ ] Phase 2: Transaction generator with injected fraud patterns
+- [x] Phase 2: Transaction generator with injected fraud patterns
 - [ ] Phase 3: CDC with Debezium into Kafka
 - [ ] Phase 4: Streaming to Bronze (Iceberg on MinIO)
 - [ ] Phase 5: dbt Silver and Gold (star schema, SCD2)
