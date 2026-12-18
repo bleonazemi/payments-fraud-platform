@@ -43,8 +43,11 @@ Inside `psql`, run `\dt core.*` to see the five tables.
 
 ## Repository layout
 
-| Folder | Purpose |
+| Path | Purpose |
 |---|---|
-| `sql/init/` | Database schema, run automatically on first boot |
-| `docs/` | Design documents and decision records |
+| `sql/init/` | Core banking schema, fraud-label table, and CDC setup, run automatically on first boot |
+| `ingestion/generator/` | Transaction generator: seeds the population and streams payments with labeled fraud patterns |
+| `tests/` | Unit tests for the generator's payment and fraud-pattern logic |
+| `docs/` | Design documents: schema, generator, and CDC |
 | `docker-compose.yml` | Local services |
+| `Makefile` | Shortcuts: `make up`, `make down`, `make psql`, `make reset` |
