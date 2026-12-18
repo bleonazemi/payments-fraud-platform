@@ -21,15 +21,58 @@ See [`docs/schema-design.md`](docs/schema-design.md) for the ER diagram and desi
 
 ## Quick start
 
-Requires Docker Desktop.
+Requires Docker Desktop and Python 3.10 or newer.
 
 ```bash
 cp .env.example .env     # then set a real password in .env
 make up                  # starts Postgres and waits until it is healthy
-make psql                # opens a SQL shell
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r ingestion/generator/requirements.txt
+
+python ingestion/generator/generator.py --rate 5 --max-events 200
 ```
 
-Inside `psql`, run `\dt core.*` to see the five tables.
+The first run seeds 500 customers, their accounts, and 50 merchants, then writes payments. When it finishes it checks the ledger and prints the number of transactions whose debits and credits differ. It exits with an error if that number is not zero.
+
+Explore the data:
+
+```bash
+make psql
+```
+```sql
+SELECT txn_type, count(*) FROM core.transactions GROUP BY 1;
+SELECT pattern, count(*) FROM sim.fraud_labels GROUP BY 1 ORDER BY 2 DESC;
+```
+
+### Generator options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--rate` | 5 | Payments per second |
+| `--fraud-rate` | 0.02 | Chance that a time slot starts a fraud pattern |
+| `--max-events` | 0 | Stop after this many payments. 0 runs until Ctrl+C. |
+| `--seed` | 42 | Random seed, for repeatable populations and amounts |
+
+### Fraud patterns
+
+Each injected pattern is labeled in `sim.fraud_labels`, a separate schema so the labels never flow through change data capture.
+
+| Pattern | What it simulates |
+|---|---|
+| `velocity_burst` | 6 to 10 small payments from one account within two minutes |
+| `amount_outlier` | One payment 10 to 50 times the account's usual spend |
+| `geo_mismatch` | Two payments in two different foreign countries within a minute |
+| `card_testing` | A few tiny charges, then one large payment |
+| `high_risk_category` | A payment at a betting or quasi-cash merchant |
+
+### Tests and reset
+
+```bash
+python -m pytest tests   # needs pytest installed: pip install pytest
+make reset               # deletes all data and volumes
+```
 
 ## Roadmap
 
